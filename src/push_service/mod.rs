@@ -8,7 +8,7 @@ use crate::{
 };
 
 use libsignal_core::DeviceId;
-use protobuf::ProtobufResponseExt;
+use protobuf::{ProtobufRequestBuilderExt, ProtobufResponseExt};
 use reqwest::{Method, RequestBuilder};
 use reqwest_websocket::RequestBuilderExt;
 use serde::{Deserialize, Serialize};
@@ -194,6 +194,54 @@ impl PushService {
             Endpoint::storage("/v1/groups/"),
             HttpAuthOverride::Identified(credentials),
         )?
+        .send()
+        .await?
+        .service_error_for_status()
+        .await?
+        .protobuf()
+        .await
+    }
+
+    /// Create a new group: PUT the encrypted group state to the groups server.
+    /// `group` is built by `GroupOperations::encrypt_group_with_credentials`.
+    pub(crate) async fn create_group(
+        &mut self,
+        group: crate::proto::Group,
+        credentials: HttpAuth,
+    ) -> Result<crate::proto::GroupResponse, ServiceError> {
+        self.request(
+            Method::PUT,
+            Endpoint::storage("/v1/groups/"),
+            HttpAuthOverride::Identified(credentials),
+        )?
+        .protobuf(group)
+        .map_err(|e| ServiceError::SendError {
+            reason: format!("protobuf encode: {e}"),
+        })?
+        .send()
+        .await?
+        .service_error_for_status()
+        .await?
+        .protobuf()
+        .await
+    }
+
+    /// Modify an existing group: PATCH a signed `GroupChange.Actions`.
+    /// `actions` is built by the `GroupOperations::build_*_action` helpers.
+    pub(crate) async fn modify_group(
+        &mut self,
+        actions: crate::proto::group_change::Actions,
+        credentials: HttpAuth,
+    ) -> Result<crate::proto::GroupChangeResponse, ServiceError> {
+        self.request(
+            Method::PATCH,
+            Endpoint::storage("/v1/groups/"),
+            HttpAuthOverride::Identified(credentials),
+        )?
+        .protobuf(actions)
+        .map_err(|e| ServiceError::SendError {
+            reason: format!("protobuf encode: {e}"),
+        })?
         .send()
         .await?
         .service_error_for_status()
